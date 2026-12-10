@@ -2,7 +2,7 @@ cinema_frontend/node_modules/
 cinema_frontend/dist/
 cinema_frontend/.env.local
 cinema_frontend/.env
-cinema_frontend/start.react.bat
+cinema_frontend/start-react.bat
 
 cinema/src/main/resources/application.properties
 cinema/target/
