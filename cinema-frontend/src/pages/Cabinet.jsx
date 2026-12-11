@@ -10,21 +10,42 @@ import { uploadFile } from '../api/upload';
  * @returns {JSX.Element|null}
  */
 export default function Cabinet() {
+        
+    /** @type {Object} Контекст авторизации. */
     const { user, updateUser } = useAuth();
+    /** @type {Function} Функция навигации. */
     const navigate = useNavigate();
-
-    const [form, setForm] = useState({ name: '',
+    
+    /** @type {[boolean, Function]} Флаг видимости пароля. */
+    const [showPassword, setShowPassword] = useState(false);
+    
+    /** @type {[Object, Function]} Данные формы профиля. */
+    const [form, setForm] = useState({ 
+        name: '', 
         email: '', 
         password: '', 
-        confirmPassword: '' });
+        confirmPassword: '' 
+    });
+    
+    /** @type {[string, Function]} URL текущего аватара. */
     const [avatarUrl, setAvatarUrl] = useState('');
+    
+    /** @type {[boolean, Function]} Флаг процесса загрузки аватара. */
     const [uploadingAvatar, setUploadingAvatar] = useState(false);
+    
+    /** @type {[Array<Object>, Function]} Список сеансов (история входов). */
     const [sessions, setSessions] = useState([]);
+    
+    /** @type {[Object|null, Function]} Сообщение об успехе или ошибке. */
     const [message, setMessage] = useState(null);
+    
+    /** @type {[boolean, Function]} Флаг процесса сохранения данных. */
     const [saving, setSaving] = useState(false);
     
+    /** @type {[boolean, Function]} Флаг отображения всех сеансов. */
     const [showAllSessions, setShowAllSessions] = useState(false);
 
+    /** Загружает данные пользователя и историю сеансов. */
     useEffect(() => {
         if (!user) { navigate('/login'); return; }
         setForm(f => ({ ...f, name: user.name || 

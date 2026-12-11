@@ -13,20 +13,24 @@ import java.util.Optional;
 
 /**
  * Контроллер для административного управления пользователями.
+ * Предоставляет API для получения списка, создания, обновления и 
+ * удаления пользователей, 
+ * а также управления их ролями и статусом блокировки.
  */
 @RestController
 @RequestMapping("/api/users")
 @CrossOrigin(origins = "*", allowedHeaders = "*")
 public class UserController {
     
-    /** Репозиторий для работы с пользователями. */
+    /** Репозиторий для работы с данными пользователей в базе данных. */
     private final UserRepository userRepository;
     
-    /** Компонент для хэширования паролей. */
+    /** Компонент для безопасного хеширования и проверки паролей. */
     private final PasswordEncoder passwordEncoder;
 
     /**
      * Конструктор для внедрения зависимостей.
+     * 
      * @param userRepository Репозиторий пользователей.
      * @param passwordEncoder Кодировщик паролей.
      */
@@ -37,12 +41,17 @@ public class UserController {
     }
 
     /**
-     * Получает список всех пользователей (только для админов).
-     * @param rid ID запрашивающего.
-     * @return Список пользователей.
+     * Получает список всех пользователей.
+     * Доступно только администраторам (ADMIN) и 
+     * главным администраторам (ROOT_ADMIN).
+     * Пароли пользователей перед отправкой обнуляются в целях безопасности.
+     * 
+     * @param rid ID запрашивающего пользователя
+     * (передается в заголовке X-User-Id).
+     * @return ResponseEntity со списком пользователей или ошибкой 403.
      */
     @GetMapping
-    public ResponseEntity<?> getAllUsers(@RequestHeader(value = "X-User-Id", 
+    public ResponseEntity<?> getAllUsers(@RequestHeader(value = "X-User-Id",
             required = false) Long rid) {
         User req = find(rid);
         if (!isAdmin(req)) return forbidden("Доступ запрещён");
@@ -53,60 +62,82 @@ public class UserController {
 
     /**
      * Создает нового пользователя.
-     * @param body Данные пользователя.
-     * @param rid ID создателя.
-     * @return Данные созданного пользователя.
+     * Включает проверку уникальности email, проверку прав 
+     * на создание администраторов, 
+     * а также хеширование пароля.
+     * 
+     * @param body Данные нового пользователя 
+     * (email, пароль, имя, роль, аватар).
+     * @param rid ID создателя (передается в заголовке X-User-Id).
+     * @return ResponseEntity с данными созданного пользователя или ошибкой 
+     * (400/403).
      */
     @PostMapping
-    public ResponseEntity<?> createUser(@RequestBody User body,
+    public ResponseEntity<?> createUser(@RequestBody Map<String, Object> body,
                                          @RequestHeader(value = "X-User-Id", 
                                                  required = false) Long rid) {
         User req = find(rid);
         if (!isAdmin(req)) return forbidden("Доступ запрещён");
 
-        if (body.getEmail() == null || body.getEmail().isBlank())
+        String email = (String) body.get("email");
+        String password = (String) body.get("password");
+        String name = (String) body.get("name");
+        String role = (String) body.get("role");
+        String avatarUrl = (String) body.get("avatarUrl");
+
+        if (email == null || email.isBlank())
             return ResponseEntity.badRequest().
                     body(Map.of("message", "Email обязателен"));
-        if (userRepository.findByEmail(body.getEmail()).isPresent())
+        
+        email = email.trim().toLowerCase();
+        if (userRepository.findByEmail(email).isPresent())
             return ResponseEntity.badRequest().
                     body(Map.of("message", "Email уже занят"));
 
-        String role = body.getRole() == null || body.getRole().
-                isBlank() ? "USER" : body.getRole();
+        if (role == null || role.isBlank()) role = "USER";
         
         if ("ROOT_ADMIN".equals(role))
             return forbidden("Создание ROOT_ADMIN через сайт запрещено.");
 
         if ("ADMIN".equals(role) && !isRootAdmin(req))
-            return forbidden(
-                    "Только ROOT ADMIN может создавать администраторов.");
+            return forbidden("Только ROOT ADMIN может создавать администраторов.");
 
-        body.setId(null);
-        body.setRole(role);
-        if (body.getEmail() != null) {
-            body.setEmail(body.getEmail().trim().toLowerCase());
-        }
-        if (body.getPassword() == null || body.getPassword().isBlank()) {
-            body.setPassword(passwordEncoder.encode("changeme123"));
+        User newUser = new User();
+        newUser.setEmail(email);
+        newUser.setName(name);
+        newUser.setRole(role);
+        newUser.setAvatarUrl(avatarUrl);
+        newUser.setBanned(false);
+
+        if (password == null || password.isBlank()) {
+            newUser.setPassword(passwordEncoder.encode("changeme123"));
         } else {
-            body.setPassword(passwordEncoder.encode(body.getPassword()));
+            newUser.setPassword(passwordEncoder.encode(password));
         }
 
-        User saved = userRepository.save(body);
+        User saved = userRepository.save(newUser);
         saved.setPassword(null);
         return ResponseEntity.ok(saved);
     }
 
     /**
-     * Обновляет данные пользователя.
-     * @param id ID пользователя.
-     * @param updated Новые данные.
-     * @param rid ID того, кто изменяет.
-     * @return Обновленные данные.
+     * Обновляет данные существующего пользователя.
+     * Включает проверки на права доступа (пользователь 
+     * может менять только себя, 
+     * администратор — других, ROOT_ADMIN — всех), а 
+     * также логику смены email, пароля, 
+     * статуса бана и роли.
+     * 
+     * @param id ID пользователя, данные которого нужно обновить.
+     * @param body Объект с обновляемыми полями.
+     * @param rid ID того, кто вносит изменения 
+     * (передается в заголовке X-User-Id).
+     * @return ResponseEntity с обновленными данными пользователя или
+     * ошибкой (400/403/404).
      */
     @PutMapping("/{id}")
     public ResponseEntity<?> updateUser(@PathVariable Long id,
-                                         @RequestBody User updated,
+                                         @RequestBody Map<String, Object> body,
                                          @RequestHeader(value = "X-User-Id", 
                                                  required = false) Long rid) {
         User req = find(rid);
@@ -122,52 +153,51 @@ public class UserController {
         boolean root = isRootAdmin(req);
 
         if ("ROOT_ADMIN".equals(target.getRole()) && !root) {
-            return forbidden(
-                    "Изменять ROOT_ADMIN может только сам ROOT_ADMIN.");
+            return forbidden("Изменять ROOT_ADMIN может только сам ROOT_ADMIN.");
         }
         
         if (!self && !admin) return forbidden("Нет прав на изменение");
 
-        Boolean updatedBanned = updated.isBanned();
-        Boolean targetBanned = target.isBanned();
-        
-        if (!java.util.Objects.equals(updatedBanned, targetBanned)) {
+        String name = (String) body.get("name");
+        String email = (String) body.get("email");
+        String avatarUrl = (String) body.get("avatarUrl");
+        String password = (String) body.get("password");
+        String role = (String) body.get("role");
+        Boolean isBanned = body.containsKey("isBanned") && body.
+                get("isBanned") != null ? (Boolean) body.get("isBanned") : null;
+
+        if (isBanned != null && !isBanned.equals(target.isBanned())) {
             if (!admin || "ROOT_ADMIN".equals(target.getRole())) {
                 return forbidden("Нет прав на изменение статуса бана");
             }
-            target.setBanned(updatedBanned);
+            target.setBanned(isBanned);
         }
 
-        if (updated.getEmail() != null && !updated.getEmail().isBlank()
-                && !updated.getEmail().equals(target.getEmail())) {
-            updated.setEmail(updated.getEmail().trim().toLowerCase());
-            Optional<User> byEmail = userRepository.findByEmail(updated.
-                    getEmail());
+        if (email != null && !email.isBlank() && !email.
+                equals(target.getEmail())) {
+            email = email.trim().toLowerCase();
+            Optional<User> byEmail = userRepository.findByEmail(email);
             if (byEmail.isPresent() && !byEmail.get().getId().equals(id))
-                return ResponseEntity.badRequest().body(Map.
-                        of("message", "Email уже занят"));
-            target.setEmail(updated.getEmail());
-        }
-        if (updated.getName() != null) target.setName(updated.getName());
-        if (updated.getAvatarUrl() != null) target.setAvatarUrl(updated.
-                getAvatarUrl());
-        if (updated.getPassword() != null && !updated.getPassword().isBlank()){
-            target.setPassword(passwordEncoder.encode(updated.getPassword()));
+                return ResponseEntity.badRequest().body(Map.of("message",
+                        "Email уже занят"));
+            target.setEmail(email);
         }
 
-        if (updated.getRole() != null && !updated.getRole().
-                equals(target.getRole())) {
-            if ("ROOT_ADMIN".equals(updated.getRole())) {
+        if (name != null) target.setName(name);
+        if (avatarUrl != null) target.setAvatarUrl(avatarUrl);
+        
+        if (password != null && !password.isBlank()) {
+            target.setPassword(passwordEncoder.encode(password));
+        }
+
+        if (role != null && !role.equals(target.getRole())) {
+            if ("ROOT_ADMIN".equals(role)) 
                 return forbidden("Назначать ROOT_ADMIN через сайт запрещено.");
-            }
-            if ("ROOT_ADMIN".equals(target.getRole())) {
+            if ("ROOT_ADMIN".equals(target.getRole())) 
                 return forbidden("Нельзя изменить роль ROOT_ADMIN.");
-            }
-            if ("ADMIN".equals(updated.getRole()) && !root) {
-                return forbidden(
-                        "Только ROOT ADMIN может назначать администраторов.");
-            }
-            target.setRole(updated.getRole());
+            if ("ADMIN".equals(role) && !root) 
+                return forbidden("Только ROOT ADMIN может назначать администраторов.");
+            target.setRole(role);
         }
 
         User saved = userRepository.save(target);
@@ -176,10 +206,14 @@ public class UserController {
     }
 
     /**
-     * Удаляет пользователя.
-     * @param id ID удаляемого.
-     * @param rid ID того, кто удаляет.
-     * @return Сообщение об успехе.
+     * Удаляет пользователя по ID.
+     * Запрещает удаление ROOT_ADMIN. Обычные администраторы 
+     * не могут удалять других ADMIN.
+     * 
+     * @param id ID удаляемого пользователя.
+     * @param rid ID того, кто выполняет удаление 
+     * (передается в заголовке X-User-Id).
+     * @return ResponseEntity с сообщением об успехе или ошибкой (403/404).
      */
     @DeleteMapping("/{id}")
     public ResponseEntity<?> deleteUser(@PathVariable Long id,
@@ -210,32 +244,41 @@ public class UserController {
 
     /**
      * Вспомогательный метод для поиска пользователя по ID.
+     * 
      * @param id ID пользователя.
-     * @return Объект User или null.
+     * @return Объект User, если найден, иначе null.
      */
-    private User find(Long id) { return id != null ? userRepository.
-            findById(id).orElse(null) : null; }
+    private User find(Long id) { 
+        return id != null ? userRepository.findById(id).orElse(null) : null; 
+    }
 
     /**
-     * Проверяет, является ли пользователь администратором.
+     * Проверяет, обладает ли пользователь правами администратора.
+     * 
      * @param u Объект пользователя.
-     * @return true, если роль ADMIN или ROOT_ADMIN.
+     * @return true, если роль пользователя ADMIN или ROOT_ADMIN, иначе false.
      */
-    private boolean isAdmin(User u) { return u != null && ("ADMIN".
-            equals(u.getRole()) || "ROOT_ADMIN".equals(u.getRole())); }
+    private boolean isAdmin(User u) { 
+        return u != null && ("ADMIN".equals(u.getRole()) || 
+                "ROOT_ADMIN".equals(u.getRole())); 
+    }
 
     /**
      * Проверяет, является ли пользователь главным администратором.
+     * 
      * @param u Объект пользователя.
-     * @return true, если роль ROOT_ADMIN.
+     * @return true, если роль пользователя ROOT_ADMIN, иначе false.
      */
-    private boolean isRootAdmin(User u) { return u != null && "ROOT_ADMIN".
-            equals(u.getRole()); }
+    private boolean isRootAdmin(User u) { 
+        return u != null && "ROOT_ADMIN".equals(u.getRole()); 
+    }
 
     /**
-     * Возвращает стандартный ответ 403 Forbidden с сообщением.
-     * @param m Текст сообщения.
-     * @return ResponseEntity с ошибкой.
+     * Возвращает стандартизированный HTTP-ответ с ошибкой 403 Forbidden.
+     * 
+     * @param m Текст сообщения об ошибке.
+     * @return ResponseEntity со статусом 403 и JSON-объектом, 
+     * содержащим сообщение.
      */
     private ResponseEntity<?> forbidden(String m) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).

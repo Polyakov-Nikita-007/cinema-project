@@ -6,17 +6,26 @@ import { Link, useParams, useNavigate } from 'react-router-dom';
  * Отображает постер, описание, жанр и встроенный плеер для трейлера.
  */
 export default function MovieDetail() {
+        
+    /** @type {Object} Параметры URL (содержит ID фильма). */
     const { id } = useParams();
+    
+    /** @type {Function} Функция навигации. */
     const navigate = useNavigate();
     
-    /** @type {[Object|null, Function]} Данные фильма */
+    /** @type {[Object|null, Function]} Данные фильма. */
     const [movie, setMovie] = useState(null);
+    
+    /** @type {[boolean, Function]} Флаг загрузки данных. */
     const [loading, setLoading] = useState(true);
+    
+    /** @type {[string, Function]} Текст ошибки. */
     const [error, setError] = useState('');
     
-    /** @type {[boolean, Function]} Показывает, включен ли плеер с трейлером */
+    /** @type {[boolean, Function]} Флаг включения плеера с трейлером. */
     const [isPlaying, setIsPlaying] = useState(false);
 
+    /** Загружает данные о фильме по его ID. */
     useEffect(() => {
         fetch(`/api/movies/${id}`)
             .then(res => {

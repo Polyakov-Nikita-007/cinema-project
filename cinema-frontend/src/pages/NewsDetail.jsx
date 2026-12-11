@@ -5,13 +5,23 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
  * Страница с подробным текстом новости.
  */
 export default function NewsDetail() {
+        
+    /** @type {Object} Параметры URL (содержит ID новости). */
     const { id } = useParams();
+    
+    /** @type {Function} Функция навигации. */
     const navigate = useNavigate();
 
+    /** @type {[Object|null, Function]} Данные новости. */
     const [item, setItem] = useState(null);
+    
+    /** @type {[boolean, Function]} Флаг загрузки. */
     const [loading, setLoading] = useState(true);
+    
+    /** @type {[string, Function]} Текст ошибки. */
     const [error, setError] = useState('');
 
+    /** Загружает данные новости по ID. */
     useEffect(() => {
         fetch(`/api/news/${id}`)
             .then(res => {

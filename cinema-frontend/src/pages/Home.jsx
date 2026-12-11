@@ -7,13 +7,23 @@ import { Link } from 'react-router-dom';
  * аптайм сервера.
  */
 export default function Home() {
+        
+    /** @type {[Array<Object>, Function]} Список последних фильмов. */
     const [films, setFilms] = useState([]);
+    
+    /** @type {[Array<Object>, Function]} Список последних новостей. */
     const [news, setNews] = useState([]);
+    
+    /** @type {[Object|null, Function]} Данные об аптайме сервера. */
     const [uptime, setUptime] = useState(null);
     
+    /** @type {[number, Function]} Количество секунд работы сервера */
     const [displaySeconds, setDisplaySeconds] = useState(0);
+    
+    /** @type {[string|null, Function]} Время запуска сервера в формате ISO. */
     const [startedAt, setStartedAt] = useState(null);
 
+    /** Загружает и сортирует фильмы и новости. */
     useEffect(() => {
         fetch('/api/movies').then(r => r.json()).then(d => {
             const sortedFilms = d.sort((a, b) => b.year - a.year || b.id - 
@@ -27,6 +37,7 @@ export default function Home() {
         });
     }, []);
 
+    /** раз в минуту синхронизирует время работы сервера. */
     useEffect(() => {
         const load = () => {
             fetch('/api/server/uptime')
@@ -43,6 +54,7 @@ export default function Home() {
         return () => clearInterval(id);
     }, []);
 
+    /** Локальный таймер, увеличивающий счетчик каждую секунду. */
     useEffect(() => {
         if (!startedAt) return;
         const id = setInterval(() => {

@@ -10,28 +10,47 @@ import { uploadFile } from '../api/upload';
  * @returns {JSX.Element}
  */
 export default function News() {
+        
+    /** @type {[Array<Object>, Function]} Список новостей. */
     const [news, setNews] = useState([]);
+    
+    /** @type {Object} Контекст авторизации. */
     const { user } = useAuth();
+    
+    /** @type {Function} Функция навигации. */
     const navigate = useNavigate();
 
+    /** @type {[boolean, Function]} 
+     * Флаг отображения формы редактирования/создания. */
     const [isEditing, setIsEditing] = useState(false);
+    
+    /** @type {[Object, Function]} Данные текущей новости (для формы). */
     const [currentNews, setCurrentNews] = useState({ 
         id: null, 
         title: '', 
         content: '', 
         date: new Date().getFullYear(), 
-        posterUrl: '' });
+        posterUrl: '' 
+    });
+    
+    /** @type {[boolean, Function]} Флаг загрузки картинки. */
     const [uploadingImage, setUploadingImage] = useState(false);
+    
+    /** @type {[string, Function]} Текст ошибки. */
     const [error, setError] = useState('');
+    
+    /** @type {[number|null, Function]} ID новости, ожидающей удаления. */
     const [deletingId, setDeletingId] = useState(null);
 
-    /** Загружает список новостей с сервера. */
+    /** Загружает список новостей с сервера. @returns {void} */
     const fetchNews = () => {
         fetch('/api/news').then(r => r.json()).then(setNews);
     };
 
     useEffect(() => { fetchNews(); }, []);
 
+    /** @type {boolean} Флаг, указывающий,
+     *  может ли текущий пользователь редактировать новости. */
     const canEditNews = user && (user.role === 'MODERATOR' || 
             user.role === 'ADMIN' || user.role === 'ROOT_ADMIN');
 

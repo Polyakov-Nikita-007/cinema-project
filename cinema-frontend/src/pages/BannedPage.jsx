@@ -5,8 +5,11 @@ import { useLocation, Link } from 'react-router-dom';
  * @returns {JSX.Element}
  */
 export default function BannedPage() {
+        
+    /** @type {Object} Объект локации для получения состояния перехода. */
     const location = useLocation();
-    const message = location.state?.message || 'Ваш аккаунт заблокирован.';
+    
+    /** @type {string} Сообщение о причине блокировки. */
 
     return (
         <div className="error-page" style={{ marginTop: '100px' }}>

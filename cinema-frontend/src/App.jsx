@@ -57,6 +57,13 @@ function App() {
                             <NavLink to="/liked">Избранное</NavLink>
                         </>
                     )}
+                    {!user && (
+                        <>
+                            <Link to="/login">Просмотренные</Link>
+                            <Link to="/login">Смотреть позже</Link>
+                            <Link to="/login">Избранное</Link>
+                        </>
+                    )}
                 </div>
 
                 <div className="user-info">

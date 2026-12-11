@@ -9,30 +9,52 @@ import { uploadFile } from '../api/upload';
  * @returns {JSX.Element|null}
  */
 export default function AdminPanel() {
+        
+    /** @type {Object} Контекст авторизации, 
+     * содержит текущего пользователя и функцию logout. */
     const { user, logout } = useAuth();
+    /** @type {Function} Функция для навигации по приложению. */
     const navigate = useNavigate();
 
+    /** @type {[Array<Object>, Function]} Список всех пользователей. */
     const [users, setUsers] = useState([]);
+    
+    /** @type {[number|null, Function]} ID пользователя,
+     *  находящегося в режиме редактирования. */
     const [editingId, setEditingId] = useState(null);
+    
+    /** @type {[Object, Function]} Данные редактируемого пользователя. */
     const [editData, setEditData] = useState({ 
         name: '', 
         email: '', 
         role: 'USER', 
         avatarUrl: '', 
         isBanned: false, 
-        password: '' });
+        password: '' 
+    });
 
+    /** @type {[Object|null, Function]} 
+     * Данные всплывающего уведомления (сообщение и тип). */
     const [toast, setToast] = useState(null);
+    
+    /** @type {[boolean, Function]} 
+     * Флаг отображения формы создания нового пользователя. */
     const [showCreate, setShowCreate] = useState(false);
+    
+    /** @type {[Object, Function]} Данные для создания нового пользователя. */
     const [newUser, setNewUser] = useState({ 
-        name: '', 
-        email: '', 
-        password: '', 
-        role: 'USER', 
-        avatarUrl: '' });
+        name: '', email: '', password: '', role: 'USER', avatarUrl: '' 
+    });
+    
+    /** @type {[boolean, Function]} Флаг процесса загрузки аватара. */
     const [uploadingAvatar, setUploadingAvatar] = useState(false);
+    
+    /** @type {[number|null, Function]} ID пользователя, 
+     * ожидающего подтверждения удаления. */
     const [deletingId, setDeletingId] = useState(null);
 
+    /** @type {Object} Заголовки для запросов, 
+     * включая ID текущего пользователя. */
     const authHeaders = {
         'Content-Type': 'application/json',
         'X-User-Id': String(user?.id ?? ''),
@@ -60,6 +82,8 @@ export default function AdminPanel() {
             .catch(err => showToast(err.message, 'error'));
     };
 
+    /** Проверяет права доступа и 
+     * загружает список пользователей при монтировании. */
     useEffect(() => {
         if (!isAdmin(user)) {
             navigate('/error', { state: { 
@@ -72,6 +96,8 @@ export default function AdminPanel() {
 
     if (!isAdmin(user)) return null;
 
+    /** @type {Array<string>} Доступные роли для выбора
+     *  в зависимости от прав текущего пользователя. */
     const availableRoles = isRootAdmin(user)
         ? ['USER', 'MODERATOR', 'ADMIN']
         : ['USER', 'MODERATOR'];
